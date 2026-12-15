@@ -1,0 +1,38 @@
+[project]
+name = "shed"
+version = "0.1.0"
+description = "Binary Garden's scheduled jobs"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+shed = "shed.run:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+# Each job has a dependency group named after it. Its image installs only that
+# group; a plain `uv sync` on a developer machine installs all of them.
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+]
+hermes-news = [
+    "anthropic>=2.20.0",
+    "feedparser>=6.0.14",
+    "google-auth>=2.63.6",
+    "google-cloud-storage>=3.18.1",
+    "pydantic>=2.14.4",
+    "requests>=2.34.2",
+]
+
+[tool.uv]
+default-groups = "all"

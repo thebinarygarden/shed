@@ -1,0 +1,74 @@
+name: Deploy hermes-news
+
+# Each job has its own image and its own deploy workflow. This one runs when
+# hermes or the files every job shares change; other jobs' folders do not trigger it.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - src/shed/jobs/hermes_news/**
+      - src/shed/*.py
+      - pyproject.toml
+      - uv.lock
+      - Dockerfile
+      - .github/workflows/deploy-hermes-news.yaml
+
+env:
+  JOB: hermes_news
+  IMAGE: shed-hermes-news
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # keyless GCP login (Workload Identity Federation)
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Authenticate with Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/68521433417/locations/global/workloadIdentityPools/github/providers/github
+          service_account: bg-cicd@binarygarden.iam.gserviceaccount.com
+
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: binarygarden
+
+      - name: Authenticate Docker to Google Cloud Artifact Registry
+        run: |
+          gcloud auth configure-docker us-central1-docker.pkg.dev
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-args: JOB=${{ env.JOB }}
+          push: true
+          tags: us-central1-docker.pkg.dev/binarygarden/bg-images/${{ env.IMAGE }}:${{ github.sha }}
+          no-cache: true
+
+      # The image starts hermes on its own. This only updates the Cloud Run Job:
+      # Cloud Scheduler starts it.
+      #
+      # The job runs as shed-runtime, not bg-cicd. It holds no secrets:
+      # the bucket is reached with that account's own access, and Claude through
+      # Workload Identity Federation, which needs only these four ids.
+      # A retry is safe because hermes skips topics already saved for the day.
+      - name: Deploy the hermes-news job
+        run: |
+          gcloud run jobs deploy shed-hermes-news \
+          --image us-central1-docker.pkg.dev/binarygarden/bg-images/${{ env.IMAGE }}:${{ github.sha }} \
+          --region us-central1 \
+          --service-account shed-runtime@binarygarden.iam.gserviceaccount.com \
+          --task-timeout 15m \
+          --max-retries 1 \
+          --set-env-vars "ANTHROPIC_FEDERATION_RULE_ID=${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }},ANTHROPIC_ORGANIZATION_ID=${{ secrets.ANTHROPIC_ORGANIZATION_ID }},ANTHROPIC_SERVICE_ACCOUNT_ID=${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }},ANTHROPIC_WORKSPACE_ID=${{ secrets.ANTHROPIC_WORKSPACE_ID }}"

@@ -1,0 +1,31 @@
+name: CI
+
+# Runs on every PR into main, so a lint or format problem shows on the PR
+# instead of failing the deploy after the merge.
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Same uv version as the Dockerfile; uv installs the Python in .python-version.
+      - name: Install uv
+        run: pipx install uv==0.13.15
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Check formatting
+        run: uv run ruff format --check

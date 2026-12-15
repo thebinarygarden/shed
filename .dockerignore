@@ -1,0 +1,8 @@
+.git
+.venv
+.idea
+.env*
+.ruff_cache
+out
+docs
+__pycache__
