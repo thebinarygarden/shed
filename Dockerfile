@@ -1,6 +1,6 @@
 FROM python:3.14-slim
 
-# One Dockerfile builds every job's image: `docker build --build-arg JOB=hermes_news .`
+# One Dockerfile builds every job's image: `docker build --build-arg JOB=news .`
 # JOB is the job's folder name under src/shed/jobs/.
 # The image holds only that job's folder and that job's dependencies.
 ARG JOB

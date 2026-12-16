@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from shed.jobs.hermes_news.topics import Topic
+from shed.jobs.news.topics import Topic
 
 
 @dataclass(frozen=True)

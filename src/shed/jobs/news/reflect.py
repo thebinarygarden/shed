@@ -4,11 +4,11 @@ from typing import Literal
 
 from pydantic import create_model
 
-from shed.jobs.hermes_news.claude import ask
-from shed.jobs.hermes_news.files import Briefing, Thought
-from shed.jobs.hermes_news.prompts import reflect_request
-from shed.jobs.hermes_news.threads import Read, history
-from shed.jobs.hermes_news.topics import LANGUAGES, Language, Topic
+from shed.jobs.news.claude import ask
+from shed.jobs.news.files import Briefing, Thought
+from shed.jobs.news.prompts import reflect_request
+from shed.jobs.news.threads import Read, history
+from shed.jobs.news.topics import LANGUAGES, Language, Topic
 
 
 def material(

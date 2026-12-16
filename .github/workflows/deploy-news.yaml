@@ -1,22 +1,22 @@
-name: Deploy hermes-news
+name: Deploy news
 
 # Each job has its own image and its own deploy workflow. This one runs when
-# hermes or the files every job shares change; other jobs' folders do not trigger it.
+# the news job or the files every job shares change; other jobs' folders do not trigger it.
 on:
   push:
     branches:
       - main
     paths:
-      - src/shed/jobs/hermes_news/**
+      - src/shed/jobs/news/**
       - src/shed/*.py
       - pyproject.toml
       - uv.lock
       - Dockerfile
-      - .github/workflows/deploy-hermes-news.yaml
+      - .github/workflows/deploy-news.yaml
 
 env:
-  JOB: hermes_news
-  IMAGE: shed-hermes-news
+  JOB: news
+  IMAGE: shed-news
 
 jobs:
   deploy:
@@ -56,16 +56,16 @@ jobs:
           tags: us-central1-docker.pkg.dev/binarygarden/bg-images/${{ env.IMAGE }}:${{ github.sha }}
           no-cache: true
 
-      # The image starts hermes on its own. This only updates the Cloud Run Job:
+      # The image starts the news job on its own. This only updates the Cloud Run Job:
       # Cloud Scheduler starts it.
       #
       # The job runs as shed-runtime, not bg-cicd. It holds no secrets:
       # the bucket is reached with that account's own access, and Claude through
       # Workload Identity Federation, which needs only these four ids.
-      # A retry is safe because hermes skips topics already saved for the day.
-      - name: Deploy the hermes-news job
+      # A retry is safe because the job skips topics already saved for the day.
+      - name: Deploy the news job
         run: |
-          gcloud run jobs deploy shed-hermes-news \
+          gcloud run jobs deploy shed-news \
           --image us-central1-docker.pkg.dev/binarygarden/bg-images/${{ env.IMAGE }}:${{ github.sha }} \
           --region us-central1 \
           --service-account shed-runtime@binarygarden.iam.gserviceaccount.com \

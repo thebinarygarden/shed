@@ -2,12 +2,12 @@ from typing import Literal
 
 from pydantic import BaseModel, create_model
 
-from shed.jobs.hermes_news.claude import ask
-from shed.jobs.hermes_news.fetch import Article
-from shed.jobs.hermes_news.files import Story
-from shed.jobs.hermes_news.prompts import summarize_request
-from shed.jobs.hermes_news.threads import Earlier
-from shed.jobs.hermes_news.topics import LANGUAGES, Language, Topic
+from shed.jobs.news.claude import ask
+from shed.jobs.news.fetch import Article
+from shed.jobs.news.files import Story
+from shed.jobs.news.prompts import summarize_request
+from shed.jobs.news.threads import Earlier
+from shed.jobs.news.topics import LANGUAGES, Language, Topic
 
 
 class Text(BaseModel):
@@ -68,14 +68,14 @@ def check_stories(
         cited = list(dict.fromkeys(drafted.article_ids))  # no repeats, order kept
         article_ids = [article_id for article_id in cited if article_id in known]
         if unknown := [article_id for article_id in cited if article_id not in known]:
-            print(f'[hermes] {topic}: dropped unknown ids {unknown} from "{drafted.en.headline}"')
+            print(f'[news] {topic}: dropped unknown ids {unknown} from "{drafted.en.headline}"')
         if not article_ids:
-            print(f'[hermes] {topic}: dropped story with no valid article: "{drafted.en.headline}"')
+            print(f'[news] {topic}: dropped story with no valid article: "{drafted.en.headline}"')
             continue
         name = f"{day}/{topic}/{len(stories['en']) + 1}"
         before = by_name.get(getattr(drafted, "continues", None))
         if before and before.name in continued:
-            print(f'[hermes] {topic}: "{drafted.en.headline}" is a second story for one thread')
+            print(f'[news] {topic}: "{drafted.en.headline}" is a second story for one thread')
             before = None
         if before:
             continued.add(before.name)

@@ -1,4 +1,4 @@
-from shed.jobs.hermes_news.topics import Topic
+from shed.jobs.news.topics import Topic
 
 # The system prompt says what the material is and the rules that hold for any
 # task on it. Editorial choices (what to pick, how to write) belong to the task

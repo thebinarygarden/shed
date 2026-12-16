@@ -6,9 +6,9 @@ Cloud Scheduler.
 
 ## Jobs
 
-### hermes-news
+### news
 
-Hermes-news builds the daily news briefing in English and Spanish. Each run has three
+The news job builds the daily news briefing in English and Spanish. Each run has three
 steps:
 
 1. **Collect.** For each topic it reads free RSS feeds (plus Hacker News) and saves every
@@ -20,9 +20,9 @@ steps:
    few thoughts: what is new in a continuing story, how stories connect, useful background.
 
 ```bash
-uv run shed hermes-news                     # all topics
-uv run shed hermes-news world technology
-uv run shed hermes-news --local health      # try a prompt change; writes to out/, not the bucket
+uv run shed news                     # all topics
+uv run shed news world technology
+uv run shed news --local health      # try a prompt change; writes to out/, not the bucket
 ```
 
 Everything is saved as JSON in the `binarygarden-news` bucket:
@@ -44,7 +44,7 @@ Everything is saved as JSON in the `binarygarden-news` bucket:
 
 The exact shapes are in `files.py`, the topic list in `topics.py` and the feeds in `feeds.py`.
 
-Hermes-news checks the bucket before doing any work. A topic already saved for today is
+The job checks the bucket before doing any work. A topic already saved for today is
 loaded, not written again, so a second run on the same day makes no Claude calls. A file
 that records an error is the exception: it is made again, and a run that leaves one behind
 exits with an error so the job is retried.
@@ -67,7 +67,7 @@ brew install anthropics/tap/ant
 ant auth login
 ```
 
-In production hermes will authenticate as its Google service account through Workload
+In production the job authenticates as its Google service account through Workload
 Identity Federation, again with no stored key.
 
 ```bash
@@ -82,8 +82,8 @@ The news prompt borrows ideas from
 ## Deployment
 
 Each job has its own image, built from the one `Dockerfile` with only that job's folder
-and dependencies (`docker build --build-arg JOB=hermes_news .`), and its own deploy workflow.
-Pushing a hermes change to `main` builds its image and updates the Cloud Run Job `shed-hermes-news`; Cloud
+and dependencies (`docker build --build-arg JOB=news .`), and its own deploy workflow.
+Pushing a change to the news job to `main` builds its image and updates the Cloud Run Job `shed-news`; Cloud
 Scheduler runs it every morning at 06:00 Eastern.
 
 ## License

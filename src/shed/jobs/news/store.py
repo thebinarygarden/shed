@@ -1,4 +1,4 @@
-"""Hermes-news's files, kept in a Cloud Storage bucket that trunk reads.
+"""The news job's files, kept in a Cloud Storage bucket that trunk reads.
 
 A normal run on a developer machine reads and writes the same bucket as
 production, using that developer's own Google sign-in (`gcloud auth

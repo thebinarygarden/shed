@@ -795,7 +795,7 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
-hermes-news = [
+news = [
     { name = "anthropic" },
     { name = "feedparser" },
     { name = "google-auth" },
@@ -811,7 +811,7 @@ dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.7" },
 ]
-hermes-news = [
+news = [
     { name = "anthropic", specifier = ">=2.20.0" },
     { name = "feedparser", specifier = ">=6.0.14" },
     { name = "google-auth", specifier = ">=2.63.6" },
