@@ -1,126 +1,156 @@
-"""Hermes, the daily news briefing: fetch feeds, summarize per topic, save to the bucket.
+"""Hermes-news, the daily news briefing.
 
 `shed hermes-news [--local] [topic ...]`
 With no topics, runs all of them.
 
-- `--local` is for trying out prompt changes: it never reads or writes the
-  bucket, always calls Claude, and writes the same JSON files under `out/`.
+A run has three steps, and `files.py` describes what each one writes:
 
-Every article fetched for a topic is saved in `<date>/articles/<topic>.json`,
-whether or not a story cites it. Stories hold only article ids; the title,
-publisher and link of each id are in that file.
+1. Collect each topic's articles from its feeds and save all of them.
+2. Summarize each topic into stories, in English and Spanish at once. A story
+   that continues one from an earlier day is tied to it (`threads.py`).
+3. Reflect on the whole day once every topic is saved: the day's thoughts.
 
-Without `--local`, a topic already in the bucket for today is loaded instead of
-being written again, so running hermes twice in a day costs nothing the second
-time.
+A file already saved for today is loaded instead of being made again, so a
+second run in a day costs nothing. A file that records an error is the
+exception: it is made again, and a run that leaves one behind exits with an
+error so that the job is retried.
+
+`--local` is for trying out prompt changes: it reads and writes the same files
+under `out/`, never the bucket, and always makes today's files again.
 """
 
 import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
-from datetime import datetime
-from itertools import product
+from datetime import date, datetime, timedelta
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from shed.jobs.hermes_news import store
 from shed.jobs.hermes_news.fetch import Article, fetch_topic
+from shed.jobs.hermes_news.files import Briefing, Day
+from shed.jobs.hermes_news.reflect import reflect
 from shed.jobs.hermes_news.summarize import summarize_topic
+from shed.jobs.hermes_news.threads import open_threads
 from shed.jobs.hermes_news.topics import LANGUAGES, TOPICS, Language, Topic
-from shed.jobs.hermes_news.validate import Briefing, check_stories
+
+News = dict[Topic, dict[Language, Briefing]]
 
 
-def todays_briefings(selected: list[Topic], local: bool):
-    """Today's briefing for every (topic, language) pair.
+def todays_news(today: date, selected: list[Topic], local: bool) -> News:
+    """Today's briefing for every selected topic, loaded if saved and made if not."""
+    day = today.isoformat()
+    read = partial(store.read, local=local)
 
-    A pair already in the bucket is loaded; the rest are made and saved. With
-    `local`, nothing is loaded and everything is made and written to `out/`.
-    """
-    # The briefing is dated by the morning it is sent, in the schedule's timezone.
-    date = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
-
-    def path(topic: Topic, language: Language) -> str:
-        return f"{date}/{language}/{topic}.json"
-
-    def save(file: str, text: str) -> None:
-        if local:
-            store.write_local(file, text)
-        else:
-            store.write(file, text)
-
-    def collect(topic: Topic) -> list[Article]:
-        """Fetches a topic's articles and saves all of them, cited in a story or not.
-
-        Stories point at these by id, so an article already in today's file is
-        kept: a later run that no longer sees it must not break a saved story.
-        """
-        articles = fetch_topic(topic)
-        file = f"{date}/articles/{topic}.json"
-        earlier = None if local else store.read(file)
-        rows = {row["id"]: row for row in json.loads(earlier)} if earlier else {}
-        for article in articles:
-            details = asdict(article)
-            rows[article.id] = {
-                "id": details.pop("id"),
-                **details,
-                "published": article.published.isoformat(),
-            }
-        save(file, json.dumps(list(rows.values()), indent=2, ensure_ascii=False))
-        return articles
-
-    def saved(topic: Topic, language: Language) -> Briefing | None:
-        """Today's file for this pair if it is already in the bucket.
-
-        A file skipped because of an error does not count: that topic is tried
-        again, so a rerun repairs a failed run instead of repeating its failure.
-        """
+    def saved(topic: Topic) -> dict[Language, Briefing] | None:
+        """Today's files for the topic, if every language is saved without an error."""
         if local:
             return None
-        text = store.read(path(topic, language))
-        briefing = Briefing.model_validate_json(text) if text else None
-        return None if briefing and briefing.reason == "error" else briefing
+        briefings = {}
+        for language in LANGUAGES:
+            text = read(f"{day}/{language}/{topic}.json")
+            briefing = Briefing.model_validate_json(text) if text else None
+            if briefing is None or briefing.reason == "error":
+                return None
+            briefings[language] = briefing
+        return briefings
 
-    pairs = list(product(selected, LANGUAGES))  # [("world", "en"), ("world", "es"), ...]
-    with ThreadPoolExecutor(max_workers=len(pairs)) as pool:
-        # Look every pair up at the same time; results come back in the order of `pairs`.
-        found = pool.map(lambda pair: saved(*pair), pairs)
-        briefings = dict(zip(pairs, found, strict=True))
-        for (topic, language), briefing in briefings.items():
-            if briefing:
-                print(f"[hermes] {topic}/{language}: already in the bucket, not rerun")
-        pending = [pair for pair, briefing in briefings.items() if briefing is None]
-        if not pending:
-            return briefings
+    def collect(topic: Topic) -> list[Article]:
+        """Fetches the topic's articles and saves all of them, cited in a story or not.
 
-        # Only topics still to write are fetched.
-        topics_to_fetch = list(dict.fromkeys(topic for topic, _ in pending))
-        articles_found = pool.map(collect, topics_to_fetch)
-        fetched = dict(zip(topics_to_fetch, articles_found, strict=True))
+        An article that yesterday's stories cited is left out, so a late or
+        re-dated article is not reported twice. Stories point at articles by
+        id, so an article already in today's file is kept: a later run that no
+        longer sees it must not break a saved story.
+        """
+        yesterday = read(f"{today - timedelta(days=1)}/en/{topic}.json")
+        reported = {
+            article_id
+            for story in (Briefing.model_validate_json(yesterday).stories if yesterday else [])
+            for article_id in story.article_ids
+        }
+        articles = [article for article in fetch_topic(topic) if article.id not in reported]
+        file = f"{day}/articles/{topic}.json"
+        earlier = None if local else read(file)
+        rows = {row["id"]: row for row in json.loads(earlier)} if earlier else {}
+        for article in articles:
+            rows[article.id] = {**asdict(article), "published": article.published.isoformat()}
+        store.write(file, json.dumps(list(rows.values()), indent=2, ensure_ascii=False), local)
+        return articles
 
-        def summarize(topic: Topic, language: Language) -> Briefing:
-            articles = fetched[topic]
-            if not articles:
-                return Briefing(status="skipped", reason="no_articles")
+    def make(topic: Topic) -> dict[Language, Briefing]:
+        articles = collect(topic)
+        stories, reason = None, None
+        if not articles:
+            reason = "no_articles"
+        else:
             try:
-                stories = check_stories(summarize_topic(topic, language, articles), articles)
+                earlier = open_threads(today, topic, read)
+                stories = summarize_topic(day, topic, articles, earlier)
+                if not stories["en"]:
+                    reason = "no_stories"
             except Exception as error:  # one failed topic must not cost the rest
-                print(f"[hermes] {topic}/{language}: failed: {error!r}")
-                return Briefing(status="skipped", reason="error")
-            if not stories:
-                return Briefing(status="skipped", reason="no_stories")
-            return Briefing(status="published", stories=stories)
+                print(f"[hermes] {topic}: failed: {error!r}")
+                reason = "error"
+        briefings = {}
+        for language in LANGUAGES:
+            if reason:
+                briefings[language] = Briefing(status="skipped", reason=reason)
+            else:
+                briefings[language] = Briefing(status="published", stories=stories[language])
+            text = briefings[language].model_dump_json(indent=2)
+            store.write(f"{day}/{language}/{topic}.json", text, local)
+        continuing = sum(bool(story.previous) for story in briefings["en"].stories)
+        outcome = reason or f"{len(briefings['en'].stories)} stories, {continuing} continuing"
+        print(f"[hermes] {topic}: {briefings['en'].status} ({outcome})")
+        return briefings
 
-        def brief(topic: Topic, language: Language) -> Briefing:
-            briefing = summarize(topic, language)
-            file = path(topic, language)
-            save(file, briefing.model_dump_json(indent=2))
-            outcome = briefing.reason or f"{len(briefing.stories)} stories"
-            where = f"{store.LOCAL_ROOT}/{file}" if local else "the bucket"
-            print(f"[hermes] {topic}/{language}: {briefing.status} ({outcome}), saved to {where}")
-            return briefing
+    with ThreadPoolExecutor(max_workers=len(selected)) as pool:
+        # Results come back in the order of `selected`.
+        news = dict(zip(selected, pool.map(saved, selected), strict=True))
+        for topic in [topic for topic, briefings in news.items() if briefings]:
+            print(f"[hermes] {topic}: already saved, not made again")
+        pending = [topic for topic, briefings in news.items() if briefings is None]
+        news.update(zip(pending, pool.map(make, pending), strict=True))
+    return news
 
-        made = pool.map(lambda pair: brief(*pair), pending)
-        briefings.update(zip(pending, made, strict=True))
-    return briefings
+
+def todays_thoughts(today: date, news: News, local: bool) -> bool:
+    """Writes the day's thoughts, once, when every topic of the day is saved.
+
+    Returns False when the thoughts could not be written and should be retried.
+    """
+    day = today.isoformat()
+    read = partial(store.read, local=local)
+
+    if set(news) != set(TOPICS):
+        print("[hermes] day: thoughts are written by a run of every topic, not this one")
+        return True
+    if any(briefings["en"].reason == "error" for briefings in news.values()):
+        print("[hermes] day: a topic failed, so no thoughts yet")
+        return True
+    files = {language: f"{day}/{language}/day.json" for language in LANGUAGES}
+    if not local:
+        found = [read(file) for file in files.values()]
+        if all(text and Day.model_validate_json(text).reason != "error" for text in found):
+            print("[hermes] day: already saved, not made again")
+            return True
+    thoughts, reason = None, None
+    try:
+        thoughts = reflect(day, {topic: briefings["en"] for topic, briefings in news.items()}, read)
+        if not thoughts["en"]:
+            reason = "no_thoughts"
+    except Exception as error:  # the briefings are saved; only the thoughts are retried
+        print(f"[hermes] day: failed: {error!r}")
+        reason = "error"
+    for language, file in files.items():
+        if reason:
+            written = Day(status="skipped", reason=reason)
+        else:
+            written = Day(status="published", thoughts=thoughts[language])
+        store.write(file, written.model_dump_json(indent=2), local)
+    print(f"[hermes] day: {reason or f'{len(thoughts["en"])} thoughts'}")
+    return reason != "error"
 
 
 def run(args: list[str]) -> None:
@@ -131,7 +161,15 @@ def run(args: list[str]) -> None:
     if unknown := [arg for arg in asked if arg not in TOPICS]:
         raise SystemExit(f"Unknown topics: {', '.join(unknown)}")
     selected = [topic for topic in TOPICS if topic in asked] or list(TOPICS)
+    local = "--local" in args
 
-    briefings = todays_briefings(selected, local="--local" in args)
-    published = sum(briefing.status == "published" for briefing in briefings.values())
-    print(f"[hermes] done: {published} of {len(briefings)} briefings published")
+    # The briefing is dated by the morning it is sent, in the schedule's timezone.
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    news = todays_news(today, selected, local)
+    thoughts_written = todays_thoughts(today, news, local)
+    failed = [topic for topic, briefings in news.items() if briefings["en"].reason == "error"]
+    published = sum(briefings["en"].status == "published" for briefings in news.values())
+    print(f"[hermes] done: {published} of {len(news)} topics published")
+    if failed or not thoughts_written:
+        # A failing exit makes Cloud Run retry the job; what is saved is not made again.
+        raise SystemExit(f"[hermes] failed: {', '.join(failed) or "the day's thoughts"}")

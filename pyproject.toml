@@ -23,6 +23,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 # group; a plain `uv sync` on a developer machine installs all of them.
 [dependency-groups]
 dev = [
+    "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
 hermes-news = [
