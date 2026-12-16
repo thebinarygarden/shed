@@ -6,7 +6,7 @@ from anthropic.lib.credentials import WorkloadIdentityCredentials
 from google.oauth2 import id_token
 from pydantic import BaseModel
 
-from shed.jobs.hermes_news.prompts import SYSTEM_PROMPT
+from shed.jobs.news.prompts import SYSTEM_PROMPT
 
 
 def _client() -> anthropic.Anthropic:
@@ -59,5 +59,5 @@ def ask[Answer: BaseModel](request: str, answer: type[Answer], label: str) -> An
     if response.parsed_output is None:
         raise RuntimeError(f"no parsable answer (stop reason: {response.stop_reason})")
     usage = response.usage
-    print(f"[hermes] {label}: {usage.input_tokens} input, {usage.output_tokens} output tokens")
+    print(f"[news] {label}: {usage.input_tokens} input, {usage.output_tokens} output tokens")
     return response.parsed_output

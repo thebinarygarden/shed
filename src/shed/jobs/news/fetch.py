@@ -11,8 +11,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import feedparser
 
-from shed.jobs.hermes_news.feeds import FEEDS, HACKER_NEWS_API, Feed
-from shed.jobs.hermes_news.topics import Topic
+from shed.jobs.news.feeds import FEEDS, HACKER_NEWS_API, Feed
+from shed.jobs.news.topics import Topic
 
 
 @dataclass
@@ -36,7 +36,7 @@ WINDOW = timedelta(hours=26)
 MAX_PER_FEED = 50
 MAX_DESCRIPTION = 600
 HACKER_NEWS_STORIES = 30
-USER_AGENT = "shed-hermes/0.1"
+USER_AGENT = "shed-news/0.1"
 TIMEOUT_SECONDS = 15
 TRACKING_PARAMS = ("at_medium", "at_campaign", "traffic_source", "mod")
 
@@ -131,9 +131,9 @@ def fetch_topic(topic: Topic) -> list[Article]:
         try:
             found = future.result()
         except Exception as error:  # one bad feed must not stop the run
-            print(f"[hermes] {topic}: skipped {label}: {error}")
+            print(f"[news] {topic}: skipped {label}: {error}")
             continue
-        print(f"[hermes] {topic}: {len(found)} from {label}")
+        print(f"[news] {topic}: {len(found)} from {label}")
         for article in found:
             by_url.setdefault(article.url, article)
 

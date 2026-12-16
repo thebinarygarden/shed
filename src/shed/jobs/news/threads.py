@@ -11,8 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from shed.jobs.hermes_news.files import Briefing
-from shed.jobs.hermes_news.topics import Topic
+from shed.jobs.news.files import Briefing
+from shed.jobs.news.topics import Topic
 
 # A thread with no story for this many days is closed: a later story on the
 # same subject starts a new thread.

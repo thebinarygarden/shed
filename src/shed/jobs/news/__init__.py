@@ -1,6 +1,6 @@
-"""Hermes-news, the daily news briefing.
+"""News, the daily news briefing.
 
-`shed hermes-news [--local] [topic ...]`
+`shed news [--local] [topic ...]`
 With no topics, runs all of them.
 
 A run has three steps, and `files.py` describes what each one writes:
@@ -26,13 +26,13 @@ from datetime import date, datetime, timedelta
 from functools import partial
 from zoneinfo import ZoneInfo
 
-from shed.jobs.hermes_news import store
-from shed.jobs.hermes_news.fetch import Article, fetch_topic
-from shed.jobs.hermes_news.files import Briefing, Day
-from shed.jobs.hermes_news.reflect import reflect
-from shed.jobs.hermes_news.summarize import summarize_topic
-from shed.jobs.hermes_news.threads import open_threads
-from shed.jobs.hermes_news.topics import LANGUAGES, TOPICS, Language, Topic
+from shed.jobs.news import store
+from shed.jobs.news.fetch import Article, fetch_topic
+from shed.jobs.news.files import Briefing, Day
+from shed.jobs.news.reflect import reflect
+from shed.jobs.news.summarize import summarize_topic
+from shed.jobs.news.threads import open_threads
+from shed.jobs.news.topics import LANGUAGES, TOPICS, Language, Topic
 
 News = dict[Topic, dict[Language, Briefing]]
 
@@ -90,7 +90,7 @@ def todays_news(today: date, selected: list[Topic], local: bool) -> News:
                 if not stories["en"]:
                     reason = "no_stories"
             except Exception as error:  # one failed topic must not cost the rest
-                print(f"[hermes] {topic}: failed: {error!r}")
+                print(f"[news] {topic}: failed: {error!r}")
                 reason = "error"
         briefings = {}
         for language in LANGUAGES:
@@ -102,14 +102,14 @@ def todays_news(today: date, selected: list[Topic], local: bool) -> News:
             store.write(f"{day}/{language}/{topic}.json", text, local)
         continuing = sum(bool(story.previous) for story in briefings["en"].stories)
         outcome = reason or f"{len(briefings['en'].stories)} stories, {continuing} continuing"
-        print(f"[hermes] {topic}: {briefings['en'].status} ({outcome})")
+        print(f"[news] {topic}: {briefings['en'].status} ({outcome})")
         return briefings
 
     with ThreadPoolExecutor(max_workers=len(selected)) as pool:
         # Results come back in the order of `selected`.
         news = dict(zip(selected, pool.map(saved, selected), strict=True))
         for topic in [topic for topic, briefings in news.items() if briefings]:
-            print(f"[hermes] {topic}: already saved, not made again")
+            print(f"[news] {topic}: already saved, not made again")
         pending = [topic for topic, briefings in news.items() if briefings is None]
         news.update(zip(pending, pool.map(make, pending), strict=True))
     return news
@@ -124,16 +124,16 @@ def todays_thoughts(today: date, news: News, local: bool) -> bool:
     read = partial(store.read, local=local)
 
     if set(news) != set(TOPICS):
-        print("[hermes] day: thoughts are written by a run of every topic, not this one")
+        print("[news] day: thoughts are written by a run of every topic, not this one")
         return True
     if any(briefings["en"].reason == "error" for briefings in news.values()):
-        print("[hermes] day: a topic failed, so no thoughts yet")
+        print("[news] day: a topic failed, so no thoughts yet")
         return True
     files = {language: f"{day}/{language}/day.json" for language in LANGUAGES}
     if not local:
         found = [read(file) for file in files.values()]
         if all(text and Day.model_validate_json(text).reason != "error" for text in found):
-            print("[hermes] day: already saved, not made again")
+            print("[news] day: already saved, not made again")
             return True
     thoughts, reason = None, None
     try:
@@ -141,7 +141,7 @@ def todays_thoughts(today: date, news: News, local: bool) -> bool:
         if not thoughts["en"]:
             reason = "no_thoughts"
     except Exception as error:  # the briefings are saved; only the thoughts are retried
-        print(f"[hermes] day: failed: {error!r}")
+        print(f"[news] day: failed: {error!r}")
         reason = "error"
     for language, file in files.items():
         if reason:
@@ -149,7 +149,7 @@ def todays_thoughts(today: date, news: News, local: bool) -> bool:
         else:
             written = Day(status="published", thoughts=thoughts[language])
         store.write(file, written.model_dump_json(indent=2), local)
-    print(f"[hermes] day: {reason or f'{len(thoughts["en"])} thoughts'}")
+    print(f"[news] day: {reason or f'{len(thoughts["en"])} thoughts'}")
     return reason != "error"
 
 
@@ -169,7 +169,7 @@ def run(args: list[str]) -> None:
     thoughts_written = todays_thoughts(today, news, local)
     failed = [topic for topic, briefings in news.items() if briefings["en"].reason == "error"]
     published = sum(briefings["en"].status == "published" for briefings in news.values())
-    print(f"[hermes] done: {published} of {len(news)} topics published")
+    print(f"[news] done: {published} of {len(news)} topics published")
     if failed or not thoughts_written:
         # A failing exit makes Cloud Run retry the job; what is saved is not made again.
-        raise SystemExit(f"[hermes] failed: {', '.join(failed) or "the day's thoughts"}")
+        raise SystemExit(f"[news] failed: {', '.join(failed) or "the day's thoughts"}")

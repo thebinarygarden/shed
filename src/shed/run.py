@@ -1,7 +1,7 @@
 """Entry point for every job: `shed <job> [args]`.
 
 A job is a folder under `shed/jobs/` whose package has a `run(args)` function.
-Its name is the folder's, with dashes for underscores: `hermes-news`.
+Its name is the folder's, with dashes for underscores: `news`.
 Each job has its own image holding only its own folder, so a job is imported by
 name and never listed here.
 """

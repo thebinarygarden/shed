@@ -1,4 +1,4 @@
-"""Tests for hermes-news's own logic. Nothing here reaches the network, the
+"""Tests for news's own logic. Nothing here reaches the network, the
 bucket or Claude: files live in a dict, and the feed and Claude steps are faked."""
 
 import json
@@ -6,13 +6,13 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from shed.jobs import hermes_news
-from shed.jobs.hermes_news.fetch import Article
-from shed.jobs.hermes_news.files import Briefing, Day, Story, Thought
-from shed.jobs.hermes_news.reflect import material
-from shed.jobs.hermes_news.summarize import _answer, check_stories
-from shed.jobs.hermes_news.threads import Earlier, history, open_threads
-from shed.jobs.hermes_news.topics import LANGUAGES, TOPICS
+from shed.jobs import news as job
+from shed.jobs.news.fetch import Article
+from shed.jobs.news.files import Briefing, Day, Story, Thought
+from shed.jobs.news.reflect import material
+from shed.jobs.news.summarize import _answer, check_stories
+from shed.jobs.news.threads import Earlier, history, open_threads
+from shed.jobs.news.topics import LANGUAGES, TOPICS
 
 TODAY = date(2026, 12, 20)
 
@@ -168,7 +168,7 @@ def test_claude_cannot_name_an_earlier_story_that_was_not_offered():
 
 @pytest.fixture
 def run(monkeypatch):
-    """Runs hermes-news against a dict of files, with the feeds and Claude faked."""
+    """Runs news against a dict of files, with the feeds and Claude faked."""
 
     class Run:
         files: dict[str, str] = {}
@@ -178,8 +178,8 @@ def run(monkeypatch):
         reflected = 0
 
         def go(self, topics=TOPICS, today=TODAY):
-            news = hermes_news.todays_news(today, list(topics), local=False)
-            return news, hermes_news.todays_thoughts(today, news, local=False)
+            news = job.todays_news(today, list(topics), local=False)
+            return news, job.todays_thoughts(today, news, local=False)
 
     state = Run()
     state.files, state.failing, state.summarized = {}, set(), []
@@ -195,13 +195,13 @@ def run(monkeypatch):
         state.reflected += 1
         return {language: [Thought(text="t", stories=["world/1"])] for language in LANGUAGES}
 
-    monkeypatch.setattr(hermes_news.store, "read", lambda path, local: state.files.get(path))
+    monkeypatch.setattr(job.store, "read", lambda path, local: state.files.get(path))
     monkeypatch.setattr(
-        hermes_news.store, "write", lambda path, text, local: state.files.__setitem__(path, text)
+        job.store, "write", lambda path, text, local: state.files.__setitem__(path, text)
     )
-    monkeypatch.setattr(hermes_news, "fetch_topic", lambda topic: list(state.articles))
-    monkeypatch.setattr(hermes_news, "summarize_topic", summarize)
-    monkeypatch.setattr(hermes_news, "reflect", reflect)
+    monkeypatch.setattr(job, "fetch_topic", lambda topic: list(state.articles))
+    monkeypatch.setattr(job, "summarize_topic", summarize)
+    monkeypatch.setattr(job, "reflect", reflect)
     return state
 
 
@@ -246,13 +246,13 @@ def test_failed_thoughts_are_reported_and_made_again(run, monkeypatch):
     def broken(day, briefings, read):
         raise RuntimeError("Claude is down")
 
-    working = hermes_news.reflect
-    monkeypatch.setattr(hermes_news, "reflect", broken)
+    working = job.reflect
+    monkeypatch.setattr(job, "reflect", broken)
     _, thoughts_written = run.go()
     assert not thoughts_written
     assert Day.model_validate_json(run.files["2026-12-20/en/day.json"]).reason == "error"
 
-    monkeypatch.setattr(hermes_news, "reflect", working)
+    monkeypatch.setattr(job, "reflect", working)
     _, thoughts_written = run.go()
     assert thoughts_written and run.reflected == 1
 

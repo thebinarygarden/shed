@@ -8,8 +8,8 @@ libraries.
 ## Commands
 
 ```bash
-uv run shed hermes-news                    # full run; reads and writes the real bucket
-uv run shed hermes-news --local health     # prompt work; writes out/, never the bucket
+uv run shed news                    # full run; reads and writes the real bucket
+uv run shed news --local health     # prompt work; writes out/, never the bucket
 uv run ruff check && uv run ruff format
 uv run pytest                               # no network, bucket or Claude
 ```
@@ -21,11 +21,11 @@ uv run pytest                               # no network, bucket or Claude
   It holds only that job's folder and its dependency group in `pyproject.toml` (named after
   the job), so a job never imports from another job's folder.
 - Each job also gets its own Cloud Run Job (`shed-<job>`), schedule and `deploy-<job>.yaml`
-  workflow. A job's name uses dashes (`hermes-news`); its folder uses underscores.
+  workflow. A job's name uses dashes (`news`); its folder uses underscores.
 - Every job in shed runs as one shared account, `shed-runtime`. Whatever one job is granted,
   all jobs can do, so grant it the least each job needs and nothing project-wide. Do not build a shared job framework until two jobs need the
   same code.
-- shed has no database. Hermes writes its output as JSON files in a bucket, and user
+- shed has no database. The news job writes its output as JSON files in a bucket, and user
   data comes from the auth service over HTTP.
 - No Anthropic API key anywhere: `ant auth login` on a developer machine, Workload Identity
   Federation in production. `_client` in `claude.py` picks between them.
@@ -35,8 +35,8 @@ uv run pytest                               # no network, bucket or Claude
 
 ## Infrastructure
 
-- Push to `main` touching hermes or shared files → `.github/workflows/deploy-hermes-news.yaml`
-  builds the image `bg-images/shed-hermes-news` and updates the Cloud Run Job `shed-hermes-news`.
+- Push to `main` touching the news job or shared files → `.github/workflows/deploy-news.yaml`
+  builds the image `bg-images/shed-news` and updates the Cloud Run Job `shed-news`.
   PRs run ruff.
 - CI signs in to GCP keylessly as `bg-cicd`, which only deploys. The job runs as
   `shed-runtime`; Cloud Scheduler starts it at 06:00 `America/New_York` as
@@ -46,7 +46,7 @@ uv run pytest                               # no network, bucket or Claude
 - A new job needs a deploy workflow and a schedule, plus any new grant `shed-runtime` needs
   for it. Cloud resources are created by hand, not by the workflows.
 
-## hermes-news
+## news
 
 - A run is three steps: collect each topic's articles, summarize each topic into stories,
   then reflect once on the whole day. `__init__.py` runs them; read its docstring first.

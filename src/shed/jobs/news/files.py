@@ -1,4 +1,4 @@
-"""The shape of the files hermes-news writes. trunk reads these: a contract.
+"""The shape of the files news writes. trunk reads these: a contract.
 
     <date>/articles/<topic>.json     every article collected, cited or not
     <date>/<language>/<topic>.json   Briefing: one topic's stories
@@ -27,7 +27,7 @@ class Story(BaseModel):
 
 class Briefing(BaseModel):
     """Saved for every topic of a day, even with nothing to publish, so an absent
-    file always means hermes-news did not run that day."""
+    file always means news did not run that day."""
 
     status: Literal["published", "skipped"]
     # Why a skipped topic has no stories; None when published.
