@@ -1,79 +1,85 @@
-import os
+from typing import Literal
 
-import anthropic
-import google.auth.transport.requests
-from anthropic.lib.credentials import WorkloadIdentityCredentials
-from google.oauth2 import id_token
-from pydantic import BaseModel
+from pydantic import BaseModel, create_model
 
+from shed.jobs.hermes_news.claude import ask
 from shed.jobs.hermes_news.fetch import Article
-from shed.jobs.hermes_news.prompts import SYSTEM_PROMPT, summarize_request
-from shed.jobs.hermes_news.topics import Language, Topic
+from shed.jobs.hermes_news.files import Story
+from shed.jobs.hermes_news.prompts import summarize_request
+from shed.jobs.hermes_news.threads import Earlier
+from shed.jobs.hermes_news.topics import LANGUAGES, Language, Topic
 
 
-class Story(BaseModel):
+class Text(BaseModel):
     headline: str
     summary: str
-    # Ids of the articles this story is drawn from; see `<date>/articles/<topic>.json`.
-    article_ids: list[str]
 
 
-class Draft(BaseModel):
-    stories: list[Story]
+def _answer(earlier: list[Earlier]) -> type[BaseModel]:
+    """The shape Claude must answer in.
 
-
-def _client() -> anthropic.Anthropic:
-    """A Claude client with no stored key.
-
-    On a developer machine the SDK uses the `ant auth login` sign-in. On Cloud
-    Run the federation rule id is set, and the job trades its Google identity
-    for a short-lived Claude token (Workload Identity Federation). The four ids
-    are the ones the Claude Console shows for the rule; none of them is a secret.
+    `continues` can only be one of the earlier stories' names, so a story can
+    never be tied to a thread that does not exist. With no earlier stories the
+    field is left out altogether.
     """
-    rule = os.environ.get("ANTHROPIC_FEDERATION_RULE_ID")
-    if not rule:
-        return anthropic.Anthropic()
+    fields = {"en": Text, "es": Text, "article_ids": list[str]}
+    if earlier:
+        fields["continues"] = Literal[*(story.name for story in earlier)] | None
+    story = create_model("DraftStory", **{name: (kind, ...) for name, kind in fields.items()})
+    return create_model("Draft", stories=(list[story], ...))
 
-    def google_identity_token() -> str:
-        request = google.auth.transport.requests.Request()
-        return id_token.fetch_id_token(request, "https://api.anthropic.com")
 
-    return anthropic.Anthropic(
-        credentials=WorkloadIdentityCredentials(
-            identity_token_provider=google_identity_token,
-            federation_rule_id=rule,
-            organization_id=os.environ["ANTHROPIC_ORGANIZATION_ID"],
-            service_account_id=os.environ["ANTHROPIC_SERVICE_ACCOUNT_ID"],
-            workspace_id=os.environ["ANTHROPIC_WORKSPACE_ID"],
-        )
+def summarize_topic(
+    day: str, topic: Topic, articles: list[Article], earlier: list[Earlier]
+) -> dict[Language, list[Story]]:
+    """One Claude call: a topic's articles in, its stories out in every language.
+
+    Nothing here trusts the model: an article id that was never fetched is
+    dropped, and so is a story left citing no article.
+    """
+    draft = ask(
+        summarize_request(
+            topic,
+            articles="\n\n".join(
+                f"{article.id} | {article.publisher} | {article.title}\n{article.description}"
+                for article in articles
+            ),
+            earlier="\n".join(
+                f"{story.name} | first reported {story.thread.split('/')[0]} | {story.headline}"
+                for story in earlier
+            ),
+        ),
+        _answer(earlier),
+        label=topic,
     )
-
-
-client = _client()
-
-
-def summarize_topic(topic: Topic, language: Language, articles: list[Article]) -> list[Story]:
-    """One Claude call: the day's articles for a topic in, stories citing article ids out."""
-    response = client.beta.messages.parse(
-        model="claude-opus-5-5",
-        max_tokens=16000,
-        # If a safety classifier declines a request (news covers sensitive
-        # subjects), the API reruns it on a fallback model in the same call.
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        output_config={"effort": "medium"},
-        output_format=Draft,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": summarize_request(topic, language, articles)}],
-    )
-    if response.stop_reason == "refusal":
-        category = response.stop_details.category if response.stop_details else None
-        raise RuntimeError(f"refused ({category or 'no category'})")
-    if response.parsed_output is None:
-        raise RuntimeError(f"no parsable briefing (stop reason: {response.stop_reason})")
-    usage = response.usage
-    print(
-        f"[hermes] {topic}/{language}: {usage.input_tokens} input, "
-        f"{usage.output_tokens} output tokens"
-    )
-    return response.parsed_output.stories
+    known = {article.id for article in articles}
+    by_name = {story.name: story for story in earlier}
+    continued: set[str] = set()
+    stories: dict[Language, list[Story]] = {language: [] for language in LANGUAGES}
+    for drafted in draft.stories:
+        cited = list(dict.fromkeys(drafted.article_ids))  # no repeats, order kept
+        article_ids = [article_id for article_id in cited if article_id in known]
+        if unknown := [article_id for article_id in cited if article_id not in known]:
+            print(f'[hermes] {topic}: dropped unknown ids {unknown} from "{drafted.en.headline}"')
+        if not article_ids:
+            print(f'[hermes] {topic}: dropped story with no valid article: "{drafted.en.headline}"')
+            continue
+        name = f"{day}/{topic}/{len(stories['en']) + 1}"
+        before = by_name.get(getattr(drafted, "continues", None))
+        if before and before.name in continued:
+            print(f'[hermes] {topic}: "{drafted.en.headline}" is a second story for one thread')
+            before = None
+        if before:
+            continued.add(before.name)
+        for language in LANGUAGES:
+            text: Text = getattr(drafted, language)
+            stories[language].append(
+                Story(
+                    headline=text.headline,
+                    summary=text.summary,
+                    article_ids=article_ids,
+                    thread=before.thread if before else name,
+                    previous=before.name if before else None,
+                )
+            )
+    return stories

@@ -9,6 +9,8 @@ ENV JOB=${JOB}
 # uv installs the locked dependencies; the version matches local development.
 COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /bin/uv
 ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1
+# Print each log line as it happens, not all at once when the job ends.
+ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
