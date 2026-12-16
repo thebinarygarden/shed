@@ -43,8 +43,8 @@ def stories_on(day: str, topic: str, read: Read) -> list[Earlier]:
         return []
     return [
         Earlier(
-            name=(name := f"{day}/{topic}/{number}"),
-            thread=story.thread or name,
+            name=f"{day}/{topic}/{number}",
+            thread=story.thread,
             previous=story.previous,
             headline=story.headline,
             summary=story.summary,
@@ -64,10 +64,16 @@ def open_threads(today: date, topic: Topic, read: Read) -> list[Earlier]:
 
 
 def history(name: str, read: Read) -> list[Earlier]:
-    """The named story and every story before it in its thread, oldest first."""
+    """The named story and every story before it in its thread, oldest first.
+
+    If an earlier file is gone, the history starts after the gap.
+    """
     chain: list[Earlier] = []
     while name:
         day, topic, number = name.split("/")
-        chain.append(stories_on(day, topic, read)[int(number) - 1])
+        stories = stories_on(day, topic, read)
+        if int(number) > len(stories):
+            break
+        chain.append(stories[int(number) - 1])
         name = chain[-1].previous
     return chain[::-1]

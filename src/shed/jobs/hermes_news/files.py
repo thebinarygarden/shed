@@ -21,14 +21,13 @@ class Story(BaseModel):
     # A story is named `<date>/<topic>/<number>`, its place in its file. A story that
     # develops over several days is a thread: `thread` is the name of its first
     # story and `previous` the story before this one, None on the first day.
-    # Files written before threads existed have neither.
-    thread: str | None = None
+    thread: str
     previous: str | None = None
 
 
 class Briefing(BaseModel):
-    """Written on every run for every topic, even with nothing to publish, so an
-    absent file always means hermes-news did not run that day."""
+    """Saved for every topic of a day, even with nothing to publish, so an absent
+    file always means hermes-news did not run that day."""
 
     status: Literal["published", "skipped"]
     # Why a skipped topic has no stories; None when published.

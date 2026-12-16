@@ -46,7 +46,8 @@ The exact shapes are in `files.py`, the topic list in `topics.py` and the feeds 
 
 Hermes-news checks the bucket before doing any work. A topic already saved for today is
 loaded, not written again, so a second run on the same day makes no Claude calls. A file
-that records an error is the exception and is made again.
+that records an error is the exception: it is made again, and a run that leaves one behind
+exits with an error so the job is retried.
 
 A normal run on your machine reads and writes the real bucket with your own Google sign-in
 (`gcloud auth application-default login`), so a file you write for today is the one
@@ -72,6 +73,7 @@ Identity Federation, again with no stored key.
 ```bash
 uv run ruff check
 uv run ruff format
+uv run pytest        # no network, bucket or Claude needed
 ```
 
 The news prompt borrows ideas from

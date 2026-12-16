@@ -32,11 +32,7 @@ def _answer(earlier: list[Earlier]) -> type[BaseModel]:
 def summarize_topic(
     day: str, topic: Topic, articles: list[Article], earlier: list[Earlier]
 ) -> dict[Language, list[Story]]:
-    """One Claude call: a topic's articles in, its stories out in every language.
-
-    Nothing here trusts the model: an article id that was never fetched is
-    dropped, and so is a story left citing no article.
-    """
+    """One Claude call: a topic's articles in, its stories out in every language."""
     draft = ask(
         summarize_request(
             topic,
@@ -52,11 +48,23 @@ def summarize_topic(
         _answer(earlier),
         label=topic,
     )
+    return check_stories(draft.stories, day, topic, articles, earlier)
+
+
+def check_stories(
+    drafted_stories: list, day: str, topic: Topic, articles: list[Article], earlier: list[Earlier]
+) -> dict[Language, list[Story]]:
+    """Turns Claude's answer into the stories to save, the same in every language.
+
+    Nothing here trusts the model: an article id that was never fetched is
+    dropped, and so is a story left citing no article. Each earlier story can be
+    continued by one story only; a second claim starts a thread of its own.
+    """
     known = {article.id for article in articles}
     by_name = {story.name: story for story in earlier}
     continued: set[str] = set()
     stories: dict[Language, list[Story]] = {language: [] for language in LANGUAGES}
-    for drafted in draft.stories:
+    for drafted in drafted_stories:
         cited = list(dict.fromkeys(drafted.article_ids))  # no repeats, order kept
         article_ids = [article_id for article_id in cited if article_id in known]
         if unknown := [article_id for article_id in cited if article_id not in known]:

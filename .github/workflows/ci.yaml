@@ -1,6 +1,6 @@
 name: CI
 
-# Runs on every PR into main, so a lint or format problem shows on the PR
+# Runs on every PR into main, so a lint, format or test problem shows on the PR
 # instead of failing the deploy after the merge.
 on:
   pull_request:
@@ -29,3 +29,6 @@ jobs:
 
       - name: Check formatting
         run: uv run ruff format --check
+
+      - name: Test
+        run: uv run pytest

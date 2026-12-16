@@ -11,6 +11,7 @@ libraries.
 uv run shed hermes-news                    # full run; reads and writes the real bucket
 uv run shed hermes-news --local health     # prompt work; writes out/, never the bucket
 uv run ruff check && uv run ruff format
+uv run pytest                               # no network, bucket or Claude
 ```
 
 ## Rules
@@ -27,8 +28,10 @@ uv run ruff check && uv run ruff format
 - shed has no database. Hermes writes its output as JSON files in a bucket, and user
   data comes from the auth service over HTTP.
 - No Anthropic API key anywhere: `ant auth login` on a developer machine, Workload Identity
-  Federation in production. `_client` in `summarize.py` picks between them.
+  Federation in production. `_client` in `claude.py` picks between them.
 - Fix what ruff flags; do not add `noqa` or `type: ignore`.
+- A rule the job depends on gets a test in `tests/`. Tests fake the feeds, the bucket and
+  Claude; they never reach any of them.
 
 ## Infrastructure
 
@@ -39,7 +42,7 @@ uv run ruff check && uv run ruff format
   `shed-runtime`; Cloud Scheduler starts it at 06:00 `America/New_York` as
   `shed-scheduler`. Never run a job as `bg-cicd`.
 - No secrets: the bucket is reached with the runtime account's own access and Claude
-  through Workload Identity Federation (`_client` in `summarize.py`).
+  through Workload Identity Federation (`_client` in `claude.py`).
 - A new job needs a deploy workflow and a schedule, plus any new grant `shed-runtime` needs
   for it. Cloud resources are created by hand, not by the workflows.
 
@@ -64,8 +67,10 @@ uv run ruff check && uv run ruff format
   story, from a list; the story files are the only record, so add no index.
 - Thoughts live only in `<date>/<language>/day.json`, written by the reflect step once
   every topic is saved. General knowledge is allowed there for background, nowhere else.
-- Every topic file is written on every run. One story is enough to publish; a topic with
-  none gets `status: "skipped"` and a `reason`, so an absent file means the job did not run.
+- Every topic gets a file every day. One story is enough to publish; a topic with none
+  gets `status: "skipped"` and a `reason`, so an absent file means the job did not run.
+- A run that leaves a file with `reason: "error"` exits with an error, so Cloud Run
+  retries the job. Never swallow a failure into a successful exit.
 - A saved file is never changed, except one with `reason: "error"`, which is made again.
   trunk caches on that. A normal local run writes production's files; `--local` does not.
 - `prompts.py`: the system prompt holds what the material is and the rules for any task;
