@@ -1,18 +1,16 @@
 # news
 
-The daily news briefing shown at [binarygarden.com/projects/news](https://binarygarden.com/projects/news).
-Every morning this job reads free news feeds, has Claude write the day's stories in English
-and Spanish, and saves them as JSON files for the website to read.
+The daily news briefing at [binarygarden.com/projects/news](https://binarygarden.com/projects/news).
+Each morning it reads free news feeds, has Claude write the stories in English and Spanish,
+and saves them as JSON files.
 
 ## What a run does
 
-1. **Collect.** Read each topic's feeds and save every article from the last 26 hours.
-   Only the headline and the feed's description are used; article pages are never fetched.
-2. **Summarize.** One Claude call per topic picks the stories that matter most and writes
-   each in both languages. Claude cites articles by id, and any id that was not collected
-   is dropped. A story that continues one from an earlier day is tied to it.
-3. **Reflect.** One more call looks across the whole day and writes a few thoughts: what is
-   new in a continuing story, how stories connect, useful background.
+1. **Collect.** Save every article from the last 26 hours of each topic's feeds. Only
+   headlines and feed descriptions are read, never the article pages.
+2. **Summarize.** Claude picks each topic's top stories and writes them in both languages.
+   Every story cites the articles it came from.
+3. **Reflect.** Claude reads the whole day and adds a few thoughts on it.
 
 ## Topics and sources
 
@@ -27,34 +25,33 @@ and Spanish, and saves them as JSON files for the website to read.
 | `sports` | BBC Sport, ESPN, The Guardian |
 | `entertainment` | BBC News, The Guardian, Variety, NPR |
 
-The feed addresses are in `feeds.py`.
+The feeds are listed in `feeds.py`.
 
 ## What it writes
 
-To the `binarygarden-news` bucket; the exact shapes are in `files.py`.
+Files go to the `binarygarden-news` bucket. Their shapes are in `files.py`.
 
 | File | Holds |
 |---|---|
-| `<date>/articles/<topic>.json` | Every article collected for the topic, cited or not |
+| `<date>/articles/<topic>.json` | Every article collected, cited or not |
 | `<date>/<language>/<topic>.json` | The topic's stories |
 | `<date>/<language>/day.json` | The day's thoughts |
 
-- A story holds a headline, a summary and `article_ids`, which are looked up in the
-  articles file. English and Spanish files hold the same stories in the same order.
-- A story is named `<date>/<topic>/<number>`. One that continues an earlier story records
-  it in `previous`, so a story can be followed back day by day.
-- A topic with no stories still gets its file, marked `skipped` with a reason.
+- A story has a headline, a summary and the ids of its articles.
+- English and Spanish hold the same stories in the same order.
+- A story that continues an earlier one points to it in `previous`.
+- A topic with no stories is marked `skipped`, with a reason.
 
 ## Running it
 
-From the repository root; setup is in the [main README](../../../../README.md).
+Run from the repository root. Setup is in the [main README](../../../../README.md).
 
 ```bash
 uv run shed news                     # all topics
-uv run shed news world technology
-uv run shed news --local health      # writes to out/, not the bucket
+uv run shed news world technology    # some topics
+uv run shed news --local health      # save to out/
 ```
 
-A normal run reads and writes the real bucket, so what you write for today is what
-production keeps. A topic already saved for today is not made again. Use `--local` to try
-a prompt change: it always calls Claude and never touches the bucket.
+- A normal run writes to the real bucket.
+- A topic already saved today is skipped.
+- Use `--local` to save the output locally. Useful for prompt changes.
