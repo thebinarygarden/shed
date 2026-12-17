@@ -25,8 +25,7 @@ uv run pytest                               # no network, bucket or Claude
 - Every job in shed runs as one shared account, `shed-runtime`. Whatever one job is granted,
   all jobs can do, so grant it the least each job needs and nothing project-wide. Do not build a shared job framework until two jobs need the
   same code.
-- shed has no database. The news job writes its output as JSON files in a bucket, and user
-  data comes from the auth service over HTTP.
+- shed has no database. The news job writes its output as JSON files in a bucket.
 - No Anthropic API key anywhere: `ant auth login` on a developer machine, Workload Identity
   Federation in production. `_client` in `claude.py` picks between them.
 - Fix what ruff flags; do not add `noqa` or `type: ignore`.
@@ -37,7 +36,7 @@ uv run pytest                               # no network, bucket or Claude
 
 - Push to `main` touching the news job or shared files → `.github/workflows/deploy-news.yaml`
   builds the image `bg-images/shed-news` and updates the Cloud Run Job `shed-news`.
-  PRs run ruff.
+  PRs run ruff and the tests.
 - CI signs in to GCP keylessly as `bg-cicd`, which only deploys. The job runs as
   `shed-runtime`; Cloud Scheduler starts it at 06:00 `America/New_York` as
   `shed-scheduler`. Never run a job as `bg-cicd`.
@@ -51,7 +50,7 @@ uv run pytest                               # no network, bucket or Claude
 - A run is three steps: collect each topic's articles, summarize each topic into stories,
   then reflect once on the whole day. `__init__.py` runs them; read its docstring first.
 - `files.py` holds the shape of every file written. Those shapes, the paths and the topic
-  ids (`topics.py`) are a contract with trunk's settings and `/news` pages: change them in
+  ids (`topics.py`) are a contract with trunk's news project page (`/projects/news`): change them in
   both repos together.
 - One call per topic writes each story in English and Spanish, so both languages' files
   hold the same stories in the same order. Never summarize the languages separately.

@@ -3,9 +3,6 @@ from shed.jobs.news.topics import Topic
 # The system prompt says what the material is and the rules that hold for any
 # task on it. Editorial choices (what to pick, how to write) belong to the task
 # prompts below, so a new task can be added without touching these rules.
-#
-# Citing ids instead of URLs, never saying "the article" and merging reports of
-# one event are ideas from rcarmo/feed-summarizer's prompt.yaml (MIT).
 SYSTEM_PROMPT = """\
 You analyze news for Binary Garden's daily news briefing, which is published in English and \
 Spanish. Each request gives you material from the day's news, followed by a task to carry out \
